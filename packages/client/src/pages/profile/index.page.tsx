@@ -1,0 +1,139 @@
+import axiosInstance from "@/lib/api"
+import { useEffect, useState } from "react"
+import { Card, CardContent } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { XIcon } from "lucide-react"
+import type { Profile } from "@/interfaces/profile"
+import NotFoundPage from "../error/NotFound"
+import { Spinner } from "@/components/ui/spinner"
+import { useAuth } from "@/hooks/useAuth"
+import { Edit2, LogOut } from "lucide-react";
+import useLogout from "@/hooks/useLogout";
+import { toast } from "sonner"
+import ProfileAvatar from "@/components/profile/profile-avatar.component"
+import EditProfileComponent from "@/components/profile/edit-profile.component"
+import DeleteProfileComponent from "@/components/profile/delete-profile.component"
+
+export default function ProfilePage() {
+    const { authToken } = useAuth();
+    const [profile, setProfile] = useState<Profile | null>(null);
+    const [statusCode, setStatusCode] = useState<number | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const logout = useLogout();
+
+    useEffect(() => {
+        getUsrProfile();
+    }, [])
+
+    const getUsrProfile = async () => {
+        setLoading(true);
+        try {
+            const response = await axiosInstance.get("/profile/get", {
+                headers: {
+                    "Authorization": `Bearer ${authToken}`,
+                    "Content-Type": "application/json"
+                }
+            })
+            const data = response.data.data as Profile;
+
+            setStatusCode(response.status);
+            setProfile(data);
+
+        } catch (error: any) {
+            setStatusCode(error.response?.status || 500);
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    const handleLogout = async () => {
+        try {
+            await logout();
+            toast.success("Logged out successfully!");
+        } catch (error) {
+            console.log(error);
+        }
+    }
+
+    if (loading) return <div className="min-h-screen flex items-center justify-center">
+        <p className="flex items-center gap-4">
+            <Spinner />
+            <span>Loading ...</span>
+        </p>
+    </div>
+    if (statusCode == 404) return <NotFoundPage />
+
+    return (
+        <div className="max-w-6xl mx-auto px-6 py-10">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+
+                {/* Left section */}
+                <Card className="md:col-span-1">
+                    <CardContent className="flex flex-col items-center pt-8">
+                        <ProfileAvatar
+                            avatar={profile?.avatar}
+                            isEditing={isEditing}
+                            onUpdated={getUsrProfile}
+                            setIsEditing={setIsEditing}
+                        />
+
+                        <h2 className="mt-4 text-xl font-semibold">{profile?.name}</h2>
+
+                        {authToken && (
+                            <div className="flex items-center gap-2 w-full mt-6">
+                                <Button variant={isEditing ? "destructive" : "default"} className="w-full md:w-1/2 flex items-center justify-center gap-2 cursor-pointer" onClick={() => setIsEditing(!isEditing)}>
+                                    {
+                                        isEditing
+                                            ? <><XIcon className="w-4 h-4" /> Cancel</>
+                                            : <><Edit2 className="w-4 h-4" /> Edit Profile</>
+                                    }
+                                </Button>
+                                <Button variant="secondary" className="w-full md:flex-1 flex items-center justify-center gap-2 cursor-pointer" onClick={handleLogout}>
+                                    <LogOut className="w-4 h-4" />
+                                    Logout
+                                </Button>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {/* Right section */}
+                <Card className="md:col-span-2">
+                    <CardContent className="p-6 space-y-5">
+                        {
+                            isEditing
+                                ? <EditProfileComponent
+                                    setIsEditing={setIsEditing}
+                                    profile={profile}
+                                    getUsrProfile={getUsrProfile}
+                                />
+                                : <>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Username</p>
+                                        <p className="font-medium">{profile?.username}</p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">User Handle</p>
+                                        <p className="font-medium">@{profile?.handle}</p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Bio</p>
+                                        <p>
+                                            {profile?.bio || "No bio"}
+                                        </p>
+                                    </div>
+
+                                    <DeleteProfileComponent
+                                        email={profile?.email as string}
+                                    />
+                                </>
+                        }
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    )
+}
